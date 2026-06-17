@@ -1,0 +1,10 @@
+{"instruction": "Schedule: Train a 70B LLM for 48 hours with max delay 4h.", "response": "[{\"task_id\": \"T-00001\", \"device\": \"AMD_Instinct_MI300X\", \"start_hour\": 2, \"duration_hours\": 48}]"}
+{"instruction": "Schedule: Batch inference for 10k images, duration 6 hours, prefer low cost.", "response": "[{\"task_id\": \"T-00002\", \"device\": \"AMD_EPYC_9754\", \"start_hour\": 3, \"duration_hours\": 6}]"}
+{"instruction": "Edge sentiment analysis job, short, duration 2 hours, run ASAP.", "response": "[{\"task_id\": \"T-00003\", \"device\": \"AMD_Ryzen_AI_Edge\", \"start_hour\": 1, \"duration_hours\": 2}]"}
+{"instruction": "High-throughput LLM inference, duration 12 hours, minimize carbon intensity within 12 hours.", "response": "[{\"task_id\": \"T-00004\", \"device\": \"AMD_Instinct_MI300X\", \"start_hour\": 4, \"duration_hours\": 12}]"}
+{"instruction": "Medium training job, 8 hours, prefer CPU cluster.", "response": "[{\"task_id\": \"T-00005\", \"device\": \"AMD_EPYC_9754\", \"start_hour\": 6, \"duration_hours\": 8}]"}
+{"instruction": "Small inference job for edge analytics, duration 1 hour.", "response": "[{\"task_id\": \"T-00006\", \"device\": \"AMD_Ryzen_AI_Edge\", \"start_hour\": 10, \"duration_hours\": 1}]"}
+{"instruction": "Train 13B LLM shard for 24 hours, can be delayed up to 12 hours.", "response": "[{\"task_id\": \"T-00007\", \"device\": \"AMD_Instinct_MI300X\", \"start_hour\": 22, \"duration_hours\": 24}]"}
+{"instruction": "Batch image preprocessing (no GPU), duration 3 hours.", "response": "[{\"task_id\": \"T-00008\", \"device\": \"AMD_EPYC_9754\", \"start_hour\": 9, \"duration_hours\": 3}]"}
+{"instruction": "Low-latency inference for personalization (edge), duration 0.5 hours.", "response": "[{\"task_id\": \"T-00009\", \"device\": \"AMD_Ryzen_AI_Edge\", \"start_hour\": 14, \"duration_hours\": 1}]"}
+{"instruction": "Large-scale hyperparameter sweep, 72 hours total, prefer batching on GPUs.", "response": "[{\"task_id\": \"T-00010\", \"device\": \"AMD_Instinct_MI300X\", \"start_hour\": 0, \"duration_hours\": 72}]"}

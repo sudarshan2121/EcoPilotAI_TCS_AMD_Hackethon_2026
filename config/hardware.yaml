@@ -1,0 +1,77 @@
+hardware_cluster:
+  AMD_Instinct_MI300X:
+    type: "GPU"
+    cores: 304
+    memory_gb: 192
+    power_idle_w: 50
+    power_load_w: 300
+    peak_throughput_tflops: 1456
+    capability: "High-End AI Training & Inference"
+    use_cases:
+      - "LLM Training (100B+ params)"
+      - "Multi-modal AI workloads"
+      - "Real-time inference at scale"
+    energy_efficiency_ratio: 4.85  # TFLOPS per watt
+    cost_per_hour: 15.0
+    carbon_intensity_kg_per_kwh: 0.35
+
+  AMD_EPYC_9754:
+    type: "CPU"
+    cores: 128
+    memory_gb: 768
+    power_idle_w: 20
+    power_load_w: 150
+    peak_throughput_tflops: 82.4
+    capability: "General Purpose & Data Processing"
+    use_cases:
+      - "Data warehouse queries"
+      - "ETL pipelines"
+      - "Medium ML model inference"
+    energy_efficiency_ratio: 0.55  # TFLOPS per watt
+    cost_per_hour: 8.0
+    carbon_intensity_kg_per_kwh: 0.35
+
+  AMD_Ryzen_AI_Edge:
+    type: "Edge"
+    cores: 12
+    memory_gb: 32
+    power_idle_w: 5
+    power_load_w: 25
+    peak_throughput_tflops: 3.0
+    capability: "Light Inference & IoT"
+    use_cases:
+      - "Small model inference"
+      - "Edge analytics"
+      - "Real-time sensor processing"
+    energy_efficiency_ratio: 0.12  # TFLOPS per watt
+    cost_per_hour: 2.0
+    carbon_intensity_kg_per_kwh: 0.35
+
+workload_profiles:
+  light:
+    min_throughput: 0
+    max_throughput: 10
+    estimated_duration_min: 5
+    power_scale: 0.3
+    example: "Sentiment analysis, small data processing"
+
+  medium:
+    min_throughput: 10
+    max_throughput: 100
+    estimated_duration_min: 30
+    power_scale: 0.6
+    example: "Medium-scale model inference, data pipeline"
+
+  heavy:
+    min_throughput: 100
+    max_throughput: 2000
+    estimated_duration_min: 120
+    power_scale: 1.0
+    example: "LLM training, large-scale distributed jobs"
+
+optimization_rules:
+  prefer_edge_for_light: true
+  prefer_cpu_for_medium: true
+  gpu_only_for_heavy: true
+  batch_size_threshold: 1000
+  max_latency_ms: 100

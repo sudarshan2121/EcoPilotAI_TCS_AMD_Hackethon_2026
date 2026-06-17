@@ -1,0 +1,62 @@
+[
+  {
+    "task_id": "TASK-00001",
+    "timestamp": "2026-06-10T08:15:00Z",
+    "description": "Train GPT-3 style language model with 175B parameters",
+    "workload_class": "HEAVY",
+    "device_used": "AMD_Instinct_MI300X",
+    "duration_minutes": 2880,
+    "energy_kwh": 432.0,
+    "co2_kg": 181.44,
+    "cost_usd": 51.84,
+    "utilization_percent": 95.0
+  },
+  {
+    "task_id": "TASK-00002",
+    "timestamp": "2026-06-10T10:30:00Z",
+    "description": "Process and analyze customer sentiment from 5M tweets",
+    "workload_class": "LIGHT",
+    "device_used": "AMD_Ryzen_AI_Edge",
+    "duration_minutes": 120,
+    "energy_kwh": 0.05,
+    "co2_kg": 0.021,
+    "cost_usd": 0.006,
+    "utilization_percent": 35.0
+  },
+  {
+    "task_id": "TASK-00003",
+    "timestamp": "2026-06-10T14:45:00Z",
+    "description": "Run real-time fraud detection on 1M transactions",
+    "workload_class": "MEDIUM",
+    "device_used": "AMD_EPYC_9754",
+    "duration_minutes": 240,
+    "energy_kwh": 6.0,
+    "co2_kg": 2.52,
+    "cost_usd": 0.72,
+    "utilization_percent": 65.0
+  },
+  {
+    "task_id": "TASK-00004",
+    "timestamp": "2026-06-10T16:20:00Z",
+    "description": "Fine-tune BERT model on medical documents",
+    "workload_class": "MEDIUM",
+    "device_used": "AMD_Instinct_MI300X",
+    "duration_minutes": 360,
+    "energy_kwh": 108.0,
+    "co2_kg": 45.36,
+    "cost_usd": 12.96,
+    "utilization_percent": 75.0
+  },
+  {
+    "task_id": "TASK-00005",
+    "timestamp": "2026-06-10T18:00:00Z",
+    "description": "Perform batch inference on 10K product images",
+    "workload_class": "LIGHT",
+    "device_used": "AMD_EPYC_9754",
+    "duration_minutes": 180,
+    "energy_kwh": 4.5,
+    "co2_kg": 1.89,
+    "cost_usd": 0.54,
+    "utilization_percent": 50.0
+  }
+]

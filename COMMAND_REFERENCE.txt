@@ -1,0 +1,91 @@
+# 🌿 GreenCompute - Command Reference Card
+
+## Quick Command Reference
+
+### Activation
+```bash
+cd /Users/swarajdudhe0501/Swaraj_Data/Projects/AMD_Hackethon
+source .venv/bin/activate
+```
+
+### Run Dashboard
+```bash
+streamlit run app.py
+```
+
+### Run Tests
+```bash
+python tests/test_calculations.py
+```
+
+### Deactivate
+```bash
+deactivate
+```
+
+### Check Installation
+```bash
+which python
+pip list
+```
+
+### Reinstall Dependencies
+```bash
+pip install -r requirements.txt
+```
+
+---
+
+## Dashboard URL
+```
+http://localhost:8501
+```
+
+## Project Root
+```
+/Users/swarajdudhe0501/Swaraj_Data/Projects/AMD_Hackethon
+```
+
+## Documentation
+- README.md - Full documentation
+- PROJECT_SUMMARY.md - Project overview
+- ACTIVATION_GUIDE.md - Activation instructions
+- docs/API.md - API reference
+
+---
+
+## Key Files
+- `app.py` - Main Streamlit app
+- `config/hardware.yaml` - Hardware specs
+- `src/core/engine.py` - Orchestration logic
+- `src/utils/calculator.py` - Energy calculations
+- `requirements.txt` - Dependencies
+
+---
+
+## Environment Info
+- Python: 3.12
+- Virtual Environment: .venv
+- Packages Installed: 75+
+- Main Dependencies:
+  - streamlit (1.58.0)
+  - pandas (3.0.3)
+  - plotly (6.8.0)
+  - crewai (1.14.7)
+  - langchain (1.3.9)
+
+---
+
+## Features
+✅ 6 interactive dashboard pages
+✅ AI agent system
+✅ Real-time metrics
+✅ Energy calculations
+✅ Hardware comparisons
+✅ Predictive analytics
+✅ Report exports
+
+---
+
+## Ready to Launch! 🚀
+Just run: `streamlit run app.py`
