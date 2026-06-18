@@ -8,15 +8,41 @@ import plotly.express as px
 import plotly.graph_objects as go
 from datetime import datetime, timedelta
 import random
-from typing import Dict, List
+from typing import Dict, List, Tuple
 import json
 from pathlib import Path
+import io
+import tempfile
+import base64
 
 # Try to import from local modules, fallback to simple functions if not available
 try:
     from src.utils.data_generator import WorkloadGenerator
 except:
     WorkloadGenerator = None
+try:
+    from src.core import explainability as explain_module
+except Exception:
+    explain_module = None
+
+# Optional OCR / PDF parsing libraries (used only when installed locally)
+try:
+    from PIL import Image
+except Exception:
+    Image = None
+
+try:
+    import pytesseract
+except Exception:
+    pytesseract = None
+
+try:
+    import pypdf
+except Exception:
+    try:
+        import PyPDF2 as pypdf
+    except Exception:
+        pypdf = None
 
 # ==================== CONFIGURATION ====================
 st.set_page_config(
@@ -121,6 +147,65 @@ def calculate_metrics(device: str, duration_hours: float, utilization: float) ->
         "cost_usd": round(cost, 2),
         "efficiency_score": round(specs['tflops'] / specs['power_load'], 2)
     }
+
+
+def estimate_runtime_hours(device: str, work_units: float, utilization_percent: float) -> float:
+    """Estimate runtime in hours for a device given abstract work_units and utilization.
+    work_units is an abstract TFLOP-hour equivalent required by the task (higher => longer).
+    """
+    specs = get_hardware_specs()[device]
+    tflops = specs.get('tflops', 1.0)
+    effective_throughput = tflops * (utilization_percent / 100.0)
+    if effective_throughput <= 0:
+        return float('inf')
+    return round(work_units / effective_throughput, 2)
+
+
+def extract_text_from_file(path: Path) -> Tuple[str, List[str]]:
+    """Try to extract text from a PDF or image. Returns (text, notes).
+    Uses pypdf/PyPDF2 for PDFs and pytesseract+PIL for images when available.
+    If libraries are missing or extraction fails, returns empty text and notes describing why.
+    """
+    notes: List[str] = []
+    text = ""
+    suffix = path.suffix.lower()
+    try:
+        if suffix == ".pdf":
+            if pypdf is None:
+                notes.append("PDF parsing library not installed (pypdf/PyPDF2).")
+            else:
+                try:
+                    with open(path, "rb") as fh:
+                        reader = pypdf.PdfReader(fh)
+                        for page in reader.pages:
+                            page_text = page.extract_text() or ""
+                            text += page_text + "\n"
+                    if not text.strip():
+                        notes.append("No selectable text found in PDF. It may be a scanned document (requires OCR).")
+                except Exception as e:
+                    notes.append(f"PDF parsing failed: {e}")
+
+        elif suffix in {".png", ".jpg", ".jpeg"}:
+            if Image is None or pytesseract is None:
+                if Image is None:
+                    notes.append("Pillow (PIL) not installed; cannot open image for OCR.")
+                if pytesseract is None:
+                    notes.append("pytesseract not installed; OCR unavailable.")
+            else:
+                try:
+                    img = Image.open(path)
+                    text = pytesseract.image_to_string(img)
+                    if not text.strip():
+                        notes.append("OCR ran but returned no text. Image may contain little readable text.")
+                except Exception as e:
+                    notes.append(f"Image OCR failed: {e}")
+        else:
+            notes.append("Unsupported file type for text extraction.")
+    except Exception as e:
+        notes.append(f"Unexpected extraction error: {e}")
+
+    return text.strip(), notes
+
 
 # ==================== MAIN UI ====================
 st.markdown('<div class="main-header">🌿 GreenCompute AI Orchestrator</div>', unsafe_allow_html=True)
@@ -293,7 +378,9 @@ if tab_control == "🏠 Dashboard":
         barmode='group',
         title="Device Performance Metrics"
     )
+
     st.plotly_chart(fig, width='stretch')
+
 
 # ==================== PAGE: WORKLOAD OPTIMIZER ====================
 elif tab_control == "⚡ Workload Optimizer":
@@ -306,6 +393,24 @@ elif tab_control == "⚡ Workload Optimizer":
         placeholder="e.g., 'Train a 70B parameter LLM model for 48 hours'",
         height=100
     )
+
+    # Optional user-supplied work units (more precise than our notional default)
+    st.markdown("**Optional:** provide a numeric estimate of required work (work units ~ TFLOP-hours)."
+                " If left blank we use a heuristic based on duration & utilization.")
+    user_work_units = st.number_input("Estimated work units (TFLOP-hours, optional)", min_value=0.0, value=0.0, step=1.0)
+
+    # Allow uploading an image or PDF as input (for image classification or document translation tasks)
+    st.markdown("**Or upload a sample input (image / PDF)**")
+    uploaded_file = st.file_uploader("Upload image or PDF", type=["png", "jpg", "jpeg", "pdf"])
+    if uploaded_file is not None:
+        file_path = Path(".cache_uploaded")
+        file_path.mkdir(exist_ok=True)
+        save_to = file_path / uploaded_file.name
+        with open(save_to, "wb") as f:
+            f.write(uploaded_file.getbuffer())
+        st.info(f"Uploaded file saved: {save_to}")
+        # Add a note to description to indicate an input file was provided
+        task_desc = (task_desc + " \n[Attached file: " + uploaded_file.name + "]").strip()
     col1, col2 = st.columns(2)
     with col1:
         duration = st.slider("⏱️ Estimated Duration (hours)", 0.5, 240.0, 10.0, step=0.5)
@@ -363,6 +468,31 @@ elif tab_control == "⚡ Workload Optimizer":
             
             # Calculate metrics for recommended device
             metrics = calculate_metrics(recommended_device, duration, utilization)
+
+            # Resolve work_units: prefer user-provided, otherwise derive from duration & utilization
+            if user_work_units and user_work_units > 0:
+                work_units = float(user_work_units)
+            else:
+                work_units = duration * (utilization / 100.0) * 10.0
+
+            # Multi-objective weighting controls
+            st.markdown("---")
+            st.markdown("**Multi-objective weights (0-1)** — adjust to prioritize time vs cost vs carbon")
+            colw1, colw2, colw3 = st.columns(3)
+            with colw1:
+                w_time = st.slider("Weight: Time", 0.0, 1.0, 0.4, step=0.05)
+            with colw2:
+                w_cost = st.slider("Weight: Cost", 0.0, 1.0, 0.4, step=0.05)
+            with colw3:
+                w_carbon = st.slider("Weight: Carbon", 0.0, 1.0, 0.2, step=0.05)
+
+            # Normalize weights to sum to 1 (if all zeros, fallback to equal)
+            total_w = w_time + w_cost + w_carbon
+            if total_w <= 0:
+                w_time, w_cost, w_carbon = 0.33, 0.33, 0.34
+            else:
+                w_time, w_cost, w_carbon = w_time / total_w, w_cost / total_w, w_carbon / total_w
+
             
             # Display recommendation
             col1, col2 = st.columns(2)
@@ -384,24 +514,74 @@ elif tab_control == "⚡ Workload Optimizer":
                 st.metric("Energy Consumption", f"{metrics['energy_kwh']} kWh")
                 st.metric("CO₂ Emissions", f"{metrics['co2_kg']} kg")
                 st.metric("Estimated Cost", f"${metrics['cost_usd']}")
+
+            # Explainability: show why this device was recommended
+            try:
+                explanation = explain_module.explain_recommendation(task_desc, recommended_device, metrics, get_hardware_specs())
+                st.markdown("#### 🧠 Explainability")
+                st.code(explanation)
+            except Exception as e:
+                st.warning("Explainability module not available: " + str(e))
             
             st.divider()
             
             # Hardware Comparison
             st.markdown("#### 🔄 Hardware Comparison")
             comparison_data = []
+            # compute raw arrays for normalization in scoring
+            raw_times = {}
+            raw_costs = {}
+            raw_carbons = {}
             for device_name, device_specs in hardware.items():
                 m = calculate_metrics(device_name, duration, utilization)
+                est_hours = estimate_runtime_hours(device_name, work_units, utilization)
+                raw_times[device_name] = est_hours
+                raw_costs[device_name] = m['cost_usd']
+                raw_carbons[device_name] = m['co2_kg']
+
+            # Normalization helpers (min-max)
+            def normalize_map(d):
+                vals = list(d.values())
+                mn, mx = min(vals), max(vals)
+                if mx - mn == 0:
+                    return {k: 0.5 for k in d}
+                return {k: (v - mn) / (mx - mn) for k, v in d.items()}
+
+            norm_times = normalize_map(raw_times)  # lower is better (time)
+            norm_costs = normalize_map(raw_costs)  # lower is better (cost)
+            norm_carbons = normalize_map(raw_carbons)  # lower is better (carbon)
+
+            # compute scores (lower normalized values are better, so score = weighted sum)
+            scores = {}
+            for device_name in hardware.keys():
+                # use normalized values; since lower is better for each, compute weighted sum
+                score = w_time * norm_times[device_name] + w_cost * norm_costs[device_name] + w_carbon * norm_carbons[device_name]
+                scores[device_name] = score
+
+            for device_name, device_specs in hardware.items():
+                m = calculate_metrics(device_name, duration, utilization)
+                est_hours = raw_times[device_name]
                 comparison_data.append({
                     "Device": device_name,
                     "Energy (kWh)": m['energy_kwh'],
                     "CO₂ (kg)": m['co2_kg'],
                     "Cost ($)": m['cost_usd'],
-                    "Efficiency": m['efficiency_score']
+                    "Efficiency": m['efficiency_score'],
+                    "Estimated Time (hrs)": est_hours,
+                    "MO Score (lower better)": round(scores[device_name], 4)
                 })
             
             comparison_df = pd.DataFrame(comparison_data)
             st.dataframe(comparison_df)
+
+            # highlight fastest device
+            fastest_row = comparison_df.loc[comparison_df['Estimated Time (hrs)'].idxmin()]
+            fastest_device = fastest_row['Device']
+            st.markdown(f"**Fastest estimated device:** {fastest_device} ({fastest_row['Estimated Time (hrs)']} hrs)")
+            # best by multi-objective score (lower is better)
+            best_mo_row = comparison_df.loc[comparison_df['MO Score (lower better)'].idxmin()]
+            best_mo_device = best_mo_row['Device']
+            st.markdown(f"**Best by multi-objective weights:** {best_mo_device} (score {best_mo_row['MO Score (lower better)']})")
             
             # Savings calculation
             other_devices = [d for d in hardware.keys() if d != recommended_device]
@@ -425,6 +605,10 @@ elif tab_control == "⚡ Workload Optimizer":
                 "energy_kwh": metrics['energy_kwh'],
                 "co2_kg": metrics['co2_kg'],
                 "cost_usd": metrics['cost_usd'],
+                "estimated_time_hours_fastest": float(fastest_row['Estimated Time (hrs)']) if 'fastest_row' in locals() else None,
+                "fastest_device": fastest_device if 'fastest_device' in locals() else None,
+                "multiobj_best_device": best_mo_device if 'best_mo_device' in locals() else None,
+                "multiobj_best_score": float(best_mo_row['MO Score (lower better)']) if 'best_mo_row' in locals() else None,
                 "utilization_percent": utilization
             })
             st.session_state.tasks_optimized += 1
@@ -640,6 +824,24 @@ elif tab_control == "🎯 Comparator":
     
     metrics1 = calculate_metrics(device1, duration, utilization)
     metrics2 = calculate_metrics(device2, duration, utilization)
+
+    # Time estimation: rough compute time estimate based on TFLOPS and utilization
+    def estimate_time_hours(device: str, work_units: float, utilization_percent: float) -> float:
+        # work_units: abstract "work units" proportional to required FLOPs
+        specs = get_hardware_specs()[device]
+        tflops = specs.get('tflops', 1.0)
+        # Effective throughput scales with utilization
+        eff = tflops * (utilization_percent / 100.0)
+        # avoid division by zero
+        if eff <= 0:
+            return float('inf')
+        # Normalize: assume 1 work_unit ~ 1 TFLOP-hour
+        return round(work_units / eff, 2)
+
+    # For comparison, compute a notional work_units from duration*utilization to show relative times
+    work_units = duration * (utilization / 100.0) * 10.0  # scaling constant
+    time1 = estimate_time_hours(device1, work_units, utilization)
+    time2 = estimate_time_hours(device2, work_units, utilization)
     
     col1, col2 = st.columns(2)
     
@@ -701,6 +903,24 @@ elif tab_control == "📄 Reports":
     st.markdown("### 📄 Generate & Download Reports")
     
     report_type = st.radio("Report Type", ["Executive Summary", "Detailed Analysis", "Carbon Report"])
+    st.markdown("**Optional: Upload an image or PDF to include its content in the report**")
+    report_upload = st.file_uploader("Upload image or PDF to include", type=["png", "jpg", "jpeg", "pdf"], key="report_upload")
+    extracted_text = ""
+    extraction_notes = []
+    if report_upload is not None:
+        report_dir = Path(".cache_uploaded")
+        report_dir.mkdir(exist_ok=True)
+        save_path = report_dir / report_upload.name
+        with open(save_path, "wb") as fh:
+            fh.write(report_upload.getbuffer())
+        st.info(f"Uploaded file saved: {save_path}")
+        # attempt to extract textual content
+        extracted_text, extraction_notes = extract_text_from_file(save_path)
+        if extraction_notes:
+            for n in extraction_notes:
+                st.warning(n)
+        if extracted_text:
+            st.success("Extracted text from uploaded file and will include it in the report.")
     
     if st.button("📥 Generate Report"):
         if report_type == "Executive Summary":
@@ -717,12 +937,19 @@ elif tab_control == "📄 Reports":
             ## Recommendation
             Continue using our AI Orchestrator for all workloads to maximize sustainability.
             """
+            # include extracted text if provided
+            if extracted_text:
+                report += "\n\n## Included Document Text:\n"
+                report += extracted_text
         elif report_type == "Detailed Analysis":
             if st.session_state.execution_history:
                 df = pd.DataFrame(st.session_state.execution_history)
                 report = df.to_string()
             else:
                 report = "No execution history available."
+            if extracted_text:
+                report += "\n\n## Included Document Text:\n"
+                report += extracted_text
         else:
             report = f"""
             # Carbon Footprint Report
@@ -731,13 +958,28 @@ elif tab_control == "📄 Reports":
             Trees Planted Equivalent: {int(st.session_state.total_carbon_saved / 20)}
             Miles of Driving Avoided: {int(st.session_state.total_carbon_saved * 4.6)}
             """
+            if extracted_text:
+                report += "\n\n## Included Document Text:\n"
+                report += extracted_text
         
+        # If extraction failed but we have an uploaded file, also offer the original file for download
+        if report_upload is not None and not extracted_text:
+            # return both the report text and the original file as a simple concatenated package: report + note
+            report += "\n\n[Note] No extracted text available from uploaded file. The original file is attached separately when possible."
+
         st.download_button(
             label=f"⬇️ Download {report_type}",
             data=report,
             file_name=f"greencompute_report_{report_type.replace(' ', '_').lower()}.txt",
             mime="text/plain"
         )
+
+        if report_upload is not None:
+            try:
+                with open(save_path, 'rb') as fh:
+                    st.download_button(label=f"⬇️ Download attached file: {report_upload.name}", data=fh, file_name=report_upload.name, mime=report_upload.type)
+            except Exception:
+                st.info("Original uploaded file is saved in .cache_uploaded/ and can be downloaded from the workspace.")
 
 st.divider()
 st.markdown("---")
